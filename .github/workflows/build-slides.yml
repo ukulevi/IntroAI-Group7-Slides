@@ -86,7 +86,7 @@ jobs:
           echo "hw2=$hw2" >> "$GITHUB_OUTPUT"
 
   build-hw1:
-    name: Build HW1 Slides (XeLaTeX)
+    name: Build HW1 Slides (PPTX -> PDF)
     needs: detect
     if: needs.detect.outputs.hw1 == 'true'
     runs-on: ubuntu-latest
@@ -94,28 +94,29 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Prepare output directory
-        run: mkdir -p outputs/hw1
-
-      - name: Compile hw1/main.tex -> IntroAI-HW1-Path-Find-Slide.pdf
-        uses: xu-cheng/latex-action@v3
-        with:
-          root_file: main.tex
-          working_directory: hw1
-          latexmk_shell_escape: false
-          latexmk_use_xelatex: true
-          args: -jobname=IntroAI-HW1-Path-Find-Slide -outdir=../outputs/hw1 -halt-on-error -interaction=nonstopmode -file-line-error
-
-      - name: Verify HW1 PDF output
+      - name: Install LibreOffice Impress
         run: |
-          test -s outputs/hw1/IntroAI-HW1-Path-Find-Slide.pdf
-          ls -lh outputs/hw1/IntroAI-HW1-Path-Find-Slide.pdf
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-impress
 
-      - name: Upload HW1 PDF artifact
+      - name: Prepare output directory & convert PPTX to PDF
+        run: |
+          mkdir -p outputs/hw1
+          cp hw1/Traffic-aware-A-Routing-in-Ho-Chi-Minh-City.pptx outputs/hw1/Traffic-aware-A-Routing-in-Ho-Chi-Minh-City.pptx
+          libreoffice --headless --convert-to pdf --outdir outputs/hw1 hw1/Traffic-aware-A-Routing-in-Ho-Chi-Minh-City.pptx
+          mv outputs/hw1/Traffic-aware-A-Routing-in-Ho-Chi-Minh-City.pdf outputs/hw1/IntroAI-HW1-Path-Find-Slide.pdf
+
+      - name: Verify HW1 outputs
+        run: |
+          test -s outputs/hw1/Traffic-aware-A-Routing-in-Ho-Chi-Minh-City.pptx
+          test -s outputs/hw1/IntroAI-HW1-Path-Find-Slide.pdf
+          ls -lh outputs/hw1/
+
+      - name: Upload HW1 slide artifacts
         uses: actions/upload-artifact@v7
         with:
           name: hw1-slides
-          path: outputs/hw1/IntroAI-HW1-Path-Find-Slide.pdf
+          path: outputs/hw1/
           if-no-files-found: error
 
   build-hw2:
@@ -170,11 +171,11 @@ jobs:
         with:
           path: artifacts
 
-      - name: Collect PDFs
+      - name: Collect release assets
         run: |
-          mkdir -p release_pdfs
-          find artifacts -type f -name '*.pdf' -exec cp {} release_pdfs/ \;
-          ls -lh release_pdfs/
+          mkdir -p release_assets
+          find artifacts -type f \( -name '*.pdf' -o -name '*.pptx' \) -exec cp {} release_assets/ \;
+          ls -lh release_assets/
 
       - name: Update rolling GitHub Release (latest)
         env:
@@ -182,13 +183,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           built_at="$(date -u '+%Y-%m-%d %H:%M UTC')"
-          notes="Auto-built XeLaTeX slides from commit \`${GITHUB_SHA}\` (${built_at})."
+          notes="Auto-built slides from commit \`${GITHUB_SHA}\` (${built_at})."
 
           if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest release_pdfs/*.pdf --clobber
+            gh release upload latest release_assets/* --clobber
             gh release edit latest --title "Latest Slides (Auto-Built)" --notes "$notes"
           else
-            gh release create latest release_pdfs/*.pdf \
+            gh release create latest release_assets/* \
               --target "$GITHUB_SHA" \
               --title "Latest Slides (Auto-Built)" \
               --notes "$notes"

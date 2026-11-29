@@ -3,199 +3,203 @@
 **Group 7 · CC01**  
 **Course:** Introduction to Artificial Intelligence (CO3061)  
 **Advisor:** Dr. Nguyễn Quốc Minh  
-**Topic:** Traffic-Aware A* & ALT Routing in Ho Chi Minh City
+**Topic:** Traffic-Aware A* Routing in Ho Chi Minh City (13-Slide PPTX Deck)
 
-[Overleaf deck](https://www.overleaf.com/project/6b026f3ae12d6bb9251a6d25)
+## Delivery Plan (Combined 20-Minute Group Slot)
 
-## Delivery plan (Combined 20-Minute Group Slot)
-
-- **Combined timing:** HW1 (**9:20**) + speaker/deck transition (**0:20**) + HW2 (**9:20**) = **19:00**, leaving **1:00 of buffer** within the **20-minute** presentation limit (and within `10m/Topic`).
+- **Combined timing:** HW1 (**9:00**) + speaker/deck transition (**0:40**) + HW2 (**9:20**) = **19:00**, leaving **1:00 of buffer** within the **20-minute** presentation limit (and within `10m/Topic`).
 - **Q&A:** A separate **10-minute period** for both topics combined. Do not read the Q&A section during the main talk.
 - Speak only the paragraphs under **Script**. Bracketed directions are silent cues.
-- Use the 12 main slides (`01`–`12`). Open the 6 backup slides (`Q1`–`Q6`) only when a question requires them.
 
 ---
 
-## Slide 1 — PathFinding HCMC
+## Slide 1 — Cover: Traffic-aware A* routing in Ho Chi Minh City
 
 **Target: 0:00–0:20**
 
 **Script**
 
-Good morning. We are Group Seven from CC01. Our first project builds a traffic-aware A-star and ALT router for Ho Chi Minh City. We focus on modeling travel time from historical traffic data, formally verifying optimality, and tightening heuristic bounds.
+Good morning. We are Group Seven from CC01. Today we present our first project: traffic-aware A-star routing in Ho Chi Minh City, combining OpenStreetMap roads with historical Kaggle speeds across forty-four thousand one hundred seventy-eight intersection nodes, one hundred and three thousand eight hundred and ten directed edges, one hundred and fifty points of interest, and five provably optimal heuristics.
 
-## Slide 2 — Urban Routing as Graph Search
+---
 
-**Target: 0:20–1:00**
+## Slide 2 — 01 · Problem Statement
 
-**Script**
-
-In urban driving, the shortest road is rarely the fastest road. We model a twenty-by-twenty kilometre area of Ho Chi Minh City from OpenStreetMap, containing forty-four thousand one hundred seventy-eight nodes, one hundred and three thousand eight hundred and ten directed edges, and one hundred and fifty points of interest across fifteen urban categories.
-
-Because of one-way streets and parallel road segments between the same intersections, the road network is a directed multigraph, where each edge cost represents modeled travel time in seconds rather than raw distance.
-
-[Point to the parallel edges `k=0` and `k=1` on the MultiDiGraph diagram.]
-
-## Slide 3 — System & Traffic Pipeline
-
-**Target: 1:00–1:45**
+**Target: 0:20–0:50**
 
 **Script**
 
-Our traffic pipeline combines OpenStreetMap topology with Kaggle's historical Ho Chi Minh City traffic dataset, using a five-tier fallback whenever local observations are sparse. We freeze a single historical snapshot—weekday eight to eight twenty-nine—so every algorithm runs on identical edge costs.
+Our problem is to find the fastest drivable route between two points of interest in Ho Chi Minh City. Given a start and goal POI—each snapped to the nearest road node—and a fixed historical traffic snapshot for weekday morning peak, eight to eight twenty-nine, we output the minimum-time node sequence in seconds, its distance, and search statistics. The route must be provably optimal and expand fewer nodes than Dijkstra, covering a ten-kilometre box around the city centre with historical data only.
 
-On top of this snapshot, we implement five independent heuristics alongside a time-dependent FIFO Safe and Zero mode for dynamic departure times. Both our web interface and our NetworkX audit suite call the exact same routing engine, keeping point-of-interest access lines separate from driving cost, and verified end-to-end by forty-four unit tests.
+---
 
-[Point to the 5-tier fallback pipeline and the 44-test NetworkX audit block.]
+## Slide 3 — 02 · Data
 
-## Slide 4 — Custom A* & Safe Proof
-
-**Target: 1:45–2:40**
+**Target: 0:50–1:30**
 
 **Script**
 
-Our custom A-star search prioritizes nodes by path cost plus heuristic estimate. It tracks exact edge keys so parallel road segments are reconstructed accurately, and allows node reopening whenever a cheaper path is discovered, ensuring no valid shortcut is ever missed.
+This map shows the real routing graph of forty-four thousand one hundred seventy-eight nodes and over one hundred and three thousand directed edges, with one hundred and fifty POIs snapped to one hundred and forty-seven road nodes. Most roads sit between twenty and twenty-nine kilometres per hour at eight a.m., while blue highways exceed twenty-nine. Our traffic inputs come from Kaggle observations between July twenty-twenty and April twenty-twenty-one, cleaned from ninety thousand nine hundred thirty-eight rows down to sixty-two thousand four hundred thirty-two valid records.
 
-To guarantee optimal routes, our Safe heuristic divides great-circle distance by a snapshot speed upper bound, V-upper, set just above the maximum edge speed at seventy-four point zero seven four kilometres per hour.
+[Point to the blue highway corridors and dark POI dots on the map.]
 
-Because map lengths and floating-point rounding can still create subtle mismatches, both our CLI and server verify an edge-level bound on every traversable edge when loading the graph. Across all one hundred and three thousand eight hundred and ten edges, we found zero violations, with a minimum margin of zero point zero six four eight nine two seconds—formally proving admissibility and consistency.
+---
 
-[Point to the 0 / 103,810 card and triangle diagram.]
+## Slide 4 — 03 · Cost Model
 
-## Slide 5 — Edge-Based Local Traffic
-
-**Target: 2:40–3:40**
+**Target: 1:30–2:15**
 
 **Script**
 
-We originally tested a legacy Traffic heuristic with beta equal to zero point two five that scales Safe by local outgoing congestion. However, multiplying by a factor above one can overestimate the true remaining travel time. In this simple counterexample, Safe gives nine point nine nine seconds on a ten-second edge, while Legacy Traffic jumps to eleven point two four seconds—violating admissibility and producing one hundred and fifteen thousand six hundred and twelve consistency violations across twelve audit goals.
+Each directed edge cost is modeled travel time in seconds: three point six times edge length in metres divided by speed in kilometres per hour. For example, a three-hundred-fifty-metre segment at twenty-one kilometres per hour costs sixty seconds.
 
-To fix this, our Edge-Local heuristic replaces multiplicative scaling with an exact one-step outgoing-edge lookahead: taking the minimum of actual edge cost plus Safe at the neighbor. Because it evaluates real snapshot edges directly, it restores admissibility and consistency while strictly dominating Safe.
+To assign speeds when local observations are sparse, we use a five-level fallback requiring at least three valid observations per median: first same street and time bucket, then same street across all times, then same road class and time bucket—which covers ninety-eight thousand six hundred ninety-one edges, about ninety-five percent—followed by road class across all times and an OSM fallback profile.
 
-[Point to the red u -> t counterexample, then the green 3-branch lookahead choosing 110 s.]
+[Point to the highlighted level 3 bar (`98,691`) on the right.]
 
-## Slide 6 — Joint & Separate ALT
+---
 
-**Target: 3:40–4:45**
+## Slide 5 — 04 · Algorithm
 
-**Script**
-
-Even with one-step lookahead, a global V-upper weakens the Safe bound on long corridors. To tighten heuristic estimates, we decompose each edge cost into free-flow travel time plus traffic delay, and apply A-star, Landmarks, and Triangle Inequality—known as ALT.
-
-We compare Joint ALT, which applies the triangle inequality directly to total snapshot cost—independent of Safe and never combined with it—against Separate ALT, which bounds free-flow time and traffic delay independently. On directed one-way streets, unreachable landmarks could cause infinity-minus-infinity errors, so we clamp bounds using finite forward and reverse caps, M-F and M-R.
-
-Users can select Tan Son Nhat Airport as the default single landmark, pick one to thirty-two custom landmarks, or use four, eight, sixteen, or thirty-two auto-selected landmarks, all stored in a SHA-256 LRU cache for instant reuse.
-
-[Point to the c_free + c_delay bar and the center landmark triangle.]
-
-## Slide 7 — Full HCMC Graph: -46.1% Nodes
-
-**Target: 4:45–5:35**
+**Target: 2:15–3:00**
 
 **Script**
 
-On the archived forty-four point two thousand node full HCMC graph, we evaluated Zero, Safe, and Legacy Traffic under seed forty-two across twenty origin-destination pairs and twelve reverse-Dijkstra audit goals.
+Our custom A-star engine orders candidates by path cost g plus heuristic h. It pushes the start node into a min-heap, pops the lowest f-value until reaching the goal, relaxes outgoing edges while picking the cheapest parallel segment, and allows node reopening whenever a cheaper g-cost is found.
 
-Safe A-star expanded forty-six point one percent fewer nodes than Zero—one hundred and three thousand five hundred and ten versus one hundred and ninety-two thousand and ninety-nine—with zero admissibility or consistency violations. Meanwhile, Legacy Traffic expanded one hundred and four thousand eight hundred and forty-six nodes overall, one point three percent worse than Safe, driven by cross-city outliers like POI one hundred eighteen to one hundred thirty-eight, which added two thousand three hundred and forty-five extra nodes.
+Here is a real run from POI one hundred thirty-two to one hundred twenty-one: both searches return the exact same fourteen point zero nine kilometre, one thousand nine hundred ninety-nine second route, but setting h equal to zero expands twenty-five thousand nine hundred sixty-two nodes like a disc, whereas Safe A-star cuts expansions by twenty-seven percent to nineteen thousand and three nodes.
 
-[Point to the 46.1% hero, the Safe bar, and the POI 118 -> 138 mini-bar.]
+[Point to the orange Dijkstra disc versus the focused blue Safe A* search.]
 
-## Slide 8 — 5-Method Benchmark Results
+---
 
-**Target: 5:35–6:30**
+## Slide 6 — 05 · Heuristic Theory
 
-**Script**
-
-To compare all five heuristics side by side, we benchmarked on a one hundred and fifty HCMC places fixture with nine hundred and ninety directed edges, eight landmarks, and seed forty-two.
-
-Mean node expansions drop steadily from seventy-six point seven five for Zero, to forty-three point eight five for Safe, forty point nine five for Edge-Local, twenty-five point six zero for Separate ALT, and just fourteen point eight zero for Joint ALT—an eighty point seven percent reduction compared to Zero.
-
-Joint ALT reaches a heuristic tightness of zero point nine five seven, with zero admissibility or consistency violations and twenty out of twenty NetworkX Dijkstra optimality matches across all evaluated pairs.
-
-[Trace the paired chart: nodes drop left from 76.75 to 14.80 as tightness climbs right to 0.957.]
-
-## Slide 9 — Query vs Overhead Trade-Offs
-
-**Target: 6:30–7:20**
+**Target: 3:00–3:45**
 
 **Script**
 
-Fewer node expansions do not always translate to faster wall-clock queries. Edge-Local cuts expansions by six point six percent on places and fifteen point three percent on the grid, yet runs at one point seven one eight milliseconds versus zero point five seven one milliseconds for Safe, because it must scan all outgoing edges on every node evaluation.
+To guarantee optimality, our Safe heuristic divides Haversine straight-line distance by V, set to one point zero zero one times the maximum edge speed—seventy-four point zero seven kilometres per hour—to stay strict under floating-point rounding.
 
-Comparing ALT variants, Joint beats Separate on ninety-five point zero percent of places pairs and sixty-three point three percent of grid pairs, while Separate still wins on two point seven percent and eight point nine percent. Joint also preprocesses faster and uses half the memory: seventeen point five milliseconds and twenty-six point six kilobytes versus twenty-seven point eight milliseconds and fifty-three kilobytes.
+By the triangle inequality on Haversine distance, and because every real road edge costs at least its straight-line bound at speed V, the heuristic satisfies consistency on every edge, which implies admissibility and guarantees an optimal route without node reopening.
 
-[Point to Edge-Local's 1.30 ms orange heuristic bar, then the 95.0% vs 63.3% Joint dominance bars.]
+[Trace the solid road edge `c(u, v)` and dashed straight-line bounds on the triangle.]
 
-## Slide 10 — Interactive UI & Case Study
+---
 
-**Target: 7:20–8:00**
+## Slide 7 — 06 · Five Heuristics
 
-**Script**
-
-Here is a recorded UI case study from POI one hundred thirty-two, Bách Hóa Xanh, to POI one hundred twenty-one, Bến Thủ Thiêm. Both heuristics found the exact same fourteen point one kilometre route, taking thirty-three minutes and nineteen seconds across one hundred and seventy-six edges, with Safe expanding nineteen thousand and three nodes versus nineteen thousand eight hundred and fifty-seven for Legacy Traffic.
-
-We upgraded the React and MapLibre interface to support all five heuristics, one to thirty-two custom landmarks, and a standalone demo mode, while noting that displayed runtimes are single UI observations on frozen historical data.
-
-[Point to the archived POI 132 -> 121 KPI card and upgraded 5-method MapLibre UI card.]
-
-## Slide 11 — Limitations & Future Works
-
-**Target: 8:00–8:45**
+**Target: 3:45–4:25**
 
 **Script**
 
-Our study has four honest limitations. First, the five-method benchmarks run on one hundred and fifty-place and one hundred and forty-four-grid fixtures rather than the full forty-four thousand node HCMC graph, because exhaustive reverse-Dijkstra audits across all landmarks are costly at full scale.
+We evaluate five consistent heuristics inside the exact same A-star engine: Zero as the Dijkstra baseline; Safe using global V; Edge-local traffic—which replaces the old non-consistent congestion multiplier by looking one real edge ahead with the minimum of edge cost plus Safe at the neighbor; Joint ALT using eight landmarks on total travel time; and Separate ALT using eight landmarks on free-flow time and delay separately. Because all five are consistent on the fixed snapshot, every one returns the exact same optimal route cost.
 
-Second, both ALT and Edge-Local assume frozen traffic snapshots, whereas extending landmarks to time-dependent ALT remains future work.
+---
 
-Third, Edge-Local incurs outgoing-edge scan overhead, and Kaggle street coverage is partial with model-derived density rather than live sensors. Finally, UI timings are single-run observations and exclude point-of-interest snap legs from driving cost.
+## Slide 8 — 07 · ALT Theory
 
-[Point to the four limitation cards in sequence.]
-
-## Slide 12 — Conclusions
-
-**Target: 8:45–9:20**
+**Target: 4:25–5:15**
 
 **Script**
 
-In summary, Safe A-star cuts node expansions by forty-six point one percent on the full forty-four thousand node HCMC graph while preserving strict optimality. Across our evaluation, all five verified heuristics guarantee optimal routes with zero edge violations and twenty out of twenty Dijkstra matches.
+ALT—based on Goldberg and Harrelson, two thousand five—tightens the lower bound using precomputed forward and reverse Dijkstra distances to eight landmarks. By the directed triangle inequality, the remaining time from n to t is at least the distance difference through any landmark L, taking the maximum over forward, reverse, and zero.
 
-Finally, Joint ALT achieves zero point nine five seven heuristic tightness and eighty point seven percent fewer expansions on the places benchmark, giving us both speed and formal guarantees. Thank you. We will now transition to our second topic.
+For Separate ALT, we decompose each edge into nonnegative free-flow time plus congestion delay and sum two independent ALT bounds. Since each component bounds the same optimal path, their sum remains a valid lower bound.
 
-[Point to the three headline summary cards: `46.1%`, `5 / 5` optimal, and `0.957` / `-80.7%`.]
+[Point to the `L-n-t` triangle and the `free(e) + delay(e)` decomposition.]
+
+---
+
+## Slide 9 — 08 · Experimental Setup
+
+**Target: 5:15–5:55**
+
+**Script**
+
+Our evaluation pipeline combines the OSM road graph and sixty-two thousand four hundred thirty-two cleaned Kaggle rows into the weekday eight a.m. snapshot, then runs both our five-heuristic custom A-star and an independent NetworkX Dijkstra reference.
+
+We audit twelve goal POIs across all forty-four thousand and twenty-one non-goal reachable nodes and one hundred and three thousand eight hundred and ten edges using exact reverse-Dijkstra ground truth, and benchmark twenty random POI pairs under seed forty-two with eight farthest-point landmarks, pinning all inputs by SHA-256 hashes.
+
+---
+
+## Slide 10 — 09 · Result: Heuristic Audit
+
+**Target: 5:55–6:40**
+
+**Script**
+
+All five heuristics pass the exhaustive audit with zero admissibility violations and zero consistency violations, and zero edges out of one hundred and three thousand eight hundred and ten break the Safe edge bound, with a minimum margin of zero point zero six five seconds.
+
+Looking at heuristic tightness—h divided by exact remaining cost h-star—Safe recovers only zero point two seven one because straight lines at seventy-four kilometres per hour are optimistic in city traffic. Edge-local edges up slightly to zero point two seven seven, Separate ALT jumps to zero point six three one, and Joint ALT reaches zero point eight six seven, beating Separate ALT on ninety-nine point zero percent of over five hundred twenty-eight thousand node-goal pairs.
+
+[Point to the `0.867` tightness cell and `99.0%` highlight.]
+
+---
+
+## Slide 11 — 10 · Result: Route Benchmark (20 Pairs)
+
+**Target: 6:40–7:35**
+
+**Script**
+
+Across the twenty sampled routes, all five methods match Dijkstra's optimal cost twenty out of twenty times. Mean expanded nodes drop from nine thousand six hundred and five for Dijkstra, to five thousand one hundred seventy-six for Safe, five thousand and eighty-five for Edge-local, one thousand six hundred sixty-nine for Separate ALT, and just three hundred seventy-eight for Joint ALT—a ninety-six percent reduction.
+
+Query time drops ten-fold from fifty-five point seven to five point two milliseconds. Notably, Edge-local cuts only two percent of nodes over Safe yet runs twice as slow at ninety point six milliseconds, because scanning every outgoing edge costs more than it saves. Joint ALT's two point eight second preprocessing and nine megabyte tables pay back after about fifty-five queries.
+
+[Point to the `378` bar and the `5.2 ms / 2.8 s` Joint ALT row.]
+
+---
+
+## Slide 12 — 11 · Conclusion
+
+**Target: 7:35–8:20**
+
+**Script**
+
+In conclusion, we modeled HCMC road costs from historical medians, proved and audited all five heuristics with zero violations and twenty-out-of-twenty optimal routes, and showed that Joint ALT cuts expansions to three hundred seventy-eight nodes and five point two milliseconds, whereas one-step look-ahead doubles query time for minimal tightening.
+
+We also highlight four honest limitations: our costs reflect a fixed historical profile rather than live feeds, only about five percent of edges have street-level speeds, ALT tables must be rebuilt per snapshot, and POI snap access distances are excluded from driving cost.
+
+---
+
+## Slide 13 — 12 · Future Work
+
+**Target: 8:20–9:00**
+
+**Script**
+
+Looking ahead, our next steps address each limitation directly: integrating live traffic feeds with incremental bound checks, using geometric map-matching to lift street-level coverage above five percent, extending ALT and Edge-local to time-dependent departure-time routing, testing sixteen to thirty-two query-driven landmarks or contraction hierarchies, optimizing look-ahead evaluation via flattened adjacency arrays, and evaluating across all time periods with POI access legs included. Thank you, we will now transition to our second topic.
 
 ---
 
 ## Q&A — Quick Reference Answers (20–35s each)
 
-### 1. Why use frozen snapshots, and how does Time-Dependent FIFO work?
-Live traffic feeds change continuously and require paid APIs, making controlled algorithm comparisons non-reproducible. Freezing the Kaggle weekday 08:00–08:29 profile lets all heuristics run on identical weights. For dynamic departures, our Time-Dependent FIFO Safe/Zero mode updates arrival-time costs while preserving the FIFO non-overtaking property so Safe remains admissible. (**Backup:** Slide 3, Q3)
+### 1. Why use a frozen historical profile instead of live real-time traffic?
+Live traffic changes continuously and depends on paid external APIs, which prevents fair, reproducible comparison across algorithms. Freezing `weekday 08:00–08:29` ensures all five heuristics and NetworkX Dijkstra run on identical edge weights. (**Slide 2, Slide 12**)
 
-### 2. Why is `h_safe` still traffic-aware if it uses global `V_upper`?
-`V_upper` is computed from the maximum assigned speed in the active traffic snapshot (`74.074 km/h` for weekday 08:00–08:29), not a static constant. Switching snapshots updates both edge costs `g(n)` and `V_upper`, requiring edge-level re-validation across all 103,810 edges. (**Backup:** Slide 4, Q1)
+### 2. Why is Safe's tightness only `0.271` on the real HCMC graph?
+`V_upper` must exceed the fastest edge in the city (`74.07 km/h`), whereas most urban roads move around `25 km/h`. Straight-line Haversine distance at `74 km/h` therefore underestimates actual city travel time by nearly 4×. (**Slide 6, Slide 10**)
 
-### 3. Why did legacy `beta = 0.25` fail, and how does Edge-Local fix it?
-Multiplying `h_safe` by `1 + beta * q_S(n)` can exceed true remaining travel time—shown by our `11.24 s > 10.00 s` counterexample and `115,612` consistency violations. Edge-Local instead computes `h_edge = min [c_S(e) + h_safe(v, t)]` over outgoing edges, which uses actual snapshot edge costs to guarantee admissibility, consistency, and strict Safe dominance. (**Backup:** Slide 5)
+### 3. Why is Edge-local traffic 2× slower (`90.6 ms` vs `43.4 ms`) despite expanding 2% fewer nodes?
+Edge-local only tightens `h` from `0.271` to `0.277`, saving just 91 nodes on average, while forcing `h(n)` to iterate over every outgoing edge of `n` and compute `h_safe(v, t)` for each neighbor. Note that `h_edge(n, t)` depends on goal `t`, so optimizing it requires flat adjacency arrays or per-query memoization rather than a static per-node cache. (**Slide 11, Slide 13**)
 
-### 4. Why is Edge-Local slower in milliseconds despite expanding fewer nodes?
-Edge-Local reduces expansions by `6.6%` on places and `15.3%` on the grid, but each heuristic call scans all outgoing edges of the expanded node. On small graphs or dense intersections, that per-node scan overhead outweighs the saved expansions (`1.718 ms` vs `0.571 ms` for Safe). (**Backup:** Slide 9)
+### 4. Why does Joint ALT beat Separate ALT on 99.0% of pairs and run faster?
+Joint ALT applies the triangle inequality directly on total travel time `c_S`, needing only one set of 8-landmark tables (`9.0 MB`, `2.8 s` prep). Separate ALT builds two independent tables (`free` + `delay`, `17.9 MB`, `4.6 s` prep) whose shortest paths can diverge, loosening the summed lower bound. (**Slide 8, Slide 10, Slide 11**)
 
-### 5. Why doesn't Joint ALT always dominate Separate ALT?
-Joint ALT applies the triangle inequality directly to total cost `c_S = c_free + c_delay`, which gives tighter bounds on `95.0%` of places pairs and `63.3%` of grid pairs with half the preprocessing memory. However, when free-flow and delay bottlenecks occur along different landmark directions, summing independent `c_free` and `c_delay` bounds in Separate ALT can occasionally be tighter (`2.7%` places, `8.9%` grid). (**Backup:** Slide 6, Slide 9)
+### 5. How does ALT handle directed one-way streets and unreachable nodes without `inf - inf`?
+On directed graphs, some nodes cannot reach or be reached from a landmark `L`. In `src/alt.py`, missing forward and reverse distances are uniformly replaced with finite caps (`M_F` and `M_R`, the maximum finite table values), avoiding `inf - inf` while preserving directed triangle inequalities. (**Slide 8**)
 
-### 6. How does ALT handle one-way streets and unreachable landmarks without `inf - inf`?
-In directed graphs, some nodes cannot reach or be reached from a landmark, producing infinite shortest-path distances. Instead of subtracting `inf - inf` or skipping individual terms, missing forward and reverse distances are uniformly replaced by finite caps (`M_F` and `M_R`, the maximum finite table values), preserving valid directed potential inequalities and admissible lower bounds. (**Backup:** Q2)
+### 6. Why do only ~5% of edges have street-level speeds?
+Kaggle traffic sensors cover major corridors, and exact street-name matching leaves smaller OSM residential/tertiary segments uncovered (`491 + 4,494 = 4,985` edges, ~4.8%). Those fall back cleanly to `road-class + time-bucket` medians (`98,691` edges). (**Slide 4, Slide 12, Slide 13**)
 
-### 7. How are landmarks selected and cached?
-By default, our UI and single-landmark mode anchor at Tan Son Nhat Airport, while users can pick 1–32 custom landmarks or auto-select 4, 8, 16, or 32 landmarks (farthest-first). Landmark distance tables are stored in a SHA-256 keyed LRU cache so repeated queries on the same graph snapshot avoid recomputation. (**Backup:** Slide 6, Q5)
+### 7. When does Joint ALT's `2.8 s` preprocessing pay off?
+Each Joint ALT query saves `50.5 ms` compared to Dijkstra (`55.7 - 5.2 ms`) and `38.2 ms` compared to Safe (`43.4 - 5.2 ms`). Against Dijkstra, the `2.8 s` preprocessing pays back after roughly `55` queries on the same snapshot. (**Slide 11**)
 
-### 8. Why do the 5-method benchmarks use 150-place / 144-grid fixtures instead of the 44k HCMC graph?
-Evaluating all five heuristics with full reverse-Dijkstra audits across multiple landmarks and goals is computationally heavy on 44,178 nodes. The 150-place (990-edge) and 144-grid fixtures preserve real HCMC topology and one-way constraints while enabling exhaustive 20-pair, 12-goal consistency audits and repeatable latency comparisons. (**Backup:** Slide 8, Slide 11, Q4)
+---
 
 ## If Rehearsal Runs Long
 
-- **Slide 3:** Skip the mention of 44 unit tests and POI access-line separation.
-- **Slide 5:** Skip the `11.24 s > 10.00 s` numerical counterexample—state that multiplicative `beta` broke consistency and `h_edge` restores admissibility.
-- **Slide 6:** Skip the SHA-256 LRU cache and custom 1–32 range details.
-- **Slide 9:** State only the Edge-Local `1.718 ms` vs `0.571 ms` trade-off and Joint ALT's `95.0%` win rate with half the memory.
-- **Slide 11:** Read only the first sentence of each of the four limitations.
+- **Slide 4:** Skip the `350 m / 21 km/h = 60 s` numerical example; state the formula and highlight level 3 (~95%).
+- **Slide 8:** State that ALT uses forward/reverse distances to 8 landmarks and Separate ALT sums `free + delay` bounds; skip reading the full `max(...)` expression aloud.
+- **Slide 13:** Summarize the 6 cards in two groups: better live/map-matched data, and time-dependent/faster search.
